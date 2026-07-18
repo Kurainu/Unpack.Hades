@@ -113,17 +113,20 @@ namespace Unpack.Hades.Entries
                 default: return null;
             }
 
-            ColorRgba32[] pixels = new BcDecoder().DecodeRaw(ImageData, Width, Height, format);
-            byte[] bgra = new byte[pixels.Length * 4];
+            using Image<Rgba32> image = new BcDecoder().DecodeRawToImageRgba32(ImageData, Width, Height, format);
+            byte[] bgra = new byte[Width * Height * 4];
 
-            for (int i = 0; i < pixels.Length; i++)
+            int o = 0;
+            for (int y = 0; y < Height; y++)
             {
-                ColorRgba32 p = pixels[i];
-                int o = i * 4;
-                bgra[o] = p.b;
-                bgra[o + 1] = p.g;
-                bgra[o + 2] = p.r;
-                bgra[o + 3] = p.a;
+                for (int x = 0; x < Width; x++)
+                {
+                    Rgba32 p = image[x, y];
+                    bgra[o++] = p.B;
+                    bgra[o++] = p.G;
+                    bgra[o++] = p.R;
+                    bgra[o++] = p.A;
+                }
             }
 
             return bgra;
