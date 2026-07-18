@@ -97,6 +97,38 @@ namespace Unpack.Hades.Entries
             }
         }
 
+        public byte[] DecodeToBgra32()
+        {
+            if (ImageData == null || Width <= 0 || Height <= 0)
+                return null;
+
+            if (Imageformat == 0)
+                return ImageData;
+
+            CompressionFormat format;
+            switch (Imageformat)
+            {
+                case 28: format = CompressionFormat.Bc7; break;
+                case 6: format = CompressionFormat.Bc3; break;
+                default: return null;
+            }
+
+            ColorRgba32[] pixels = new BcDecoder().DecodeRaw(ImageData, Width, Height, format);
+            byte[] bgra = new byte[pixels.Length * 4];
+
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                ColorRgba32 p = pixels[i];
+                int o = i * 4;
+                bgra[o] = p.b;
+                bgra[o + 1] = p.g;
+                bgra[o + 2] = p.r;
+                bgra[o + 3] = p.a;
+            }
+
+            return bgra;
+        }
+
         public void Save(string path,DdsFile ddsfile)
         {
             ddsfile.Write(new FileStream(path, FileMode.CreateNew));
