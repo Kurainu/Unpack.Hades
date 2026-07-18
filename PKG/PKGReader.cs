@@ -1,89 +1,80 @@
-﻿using Unpack.Hades.Entries;
+using Unpack.Hades.Entries;
 using K4os.Compression.LZ4;
-using SixLabors.ImageSharp.Formats.Png;
-using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Unpack.Hades.PKG
 {
     public class PKGReader
     {
+        private const int MaxDecompressedSize = 0x2000000;
+
         public PKGFile Parse(string filepath)
         {
-            BinaryReader reader = new(File.OpenRead(filepath));
+            using BinaryReader reader = new(File.OpenRead(filepath));
 
-            #region Initialization
-            byte[] chunk = new byte[0x2000000];
-
-            PKGFile PKGFile = new PKGFile();
-            PKGFile.Header = new PKGHeader();
-            PKGFile.TexturesEntries = new List<TextureEntry>();
-            #endregion
-
-            #region Reading PKG File Header
-            PKGFile.Header.CompressionAlg = reader.ReadByte();
-            PKGFile.Header.Zero = reader.ReadBytes(2);
-            PKGFile.Header.PKGVersion = reader.ReadByte();
-            #endregion
-
-            #region reading PKG Manifest
-            PKGFile.Manifest = ParseManifest(filepath+"_manifest");
-            #endregion
-
-            #region Reading PKG File and Decompressing
-            PKGFile.CompressedFlag = reader.ReadByte();
-            PKGFile.CompressedSize = reader.ReadInt32(ByteOrder.BigEndian);
-            byte[] Compressed_Data = reader.ReadBytes(PKGFile.CompressedSize);
-
-            // Decompress The Chunk and Trim it
-            LZ4Codec.Decode(Compressed_Data, chunk);
-            byte[] UnCompressed_Data = Utils.TrimEnd(chunk);
-            #endregion
-
-            #region Read Decompressed File
-            // Replace the reader with Uncompressed Data
-            reader = new BinaryReader(new MemoryStream(UnCompressed_Data));
-
-            while (reader.BaseStream.Position != reader.BaseStream.Length)
+            PKGFile pkg = new PKGFile()
             {
-                // Reading Entry Type
-                int EntryType = reader.ReadByte();
+                Header = new PKGHeader(),
+                TexturesEntries = new List<TextureEntry>()
+            };
 
-                //reading Entry 0xAD and 0xAA and converting it to a DDsFile
-                if (EntryType == 0xAD || EntryType == 0xAA)
+            pkg.Header.CompressionAlg = reader.ReadByte();
+            pkg.Header.Zero = reader.ReadBytes(2);
+            pkg.Header.PKGVersion = reader.ReadByte();
+
+            pkg.Manifest = ParseManifest(filepath + "_manifest");
+
+            pkg.CompressedFlag = reader.ReadByte();
+            pkg.CompressedSize = reader.ReadInt32(ByteOrder.BigEndian);
+            byte[] compressed = reader.ReadBytes(pkg.CompressedSize);
+
+            byte[] chunk = ArrayPool<byte>.Shared.Rent(MaxDecompressedSize);
+            try
+            {
+                int length = LZ4Codec.Decode(compressed, chunk);
+                if (length < 0)
+                    throw new InvalidDataException("LZ4 decompression failed.");
+
+                using BinaryReader data = new(new MemoryStream(chunk, 0, length));
+                while (data.BaseStream.Position != length)
                 {
-                    PKGFile.TexturesEntries.Add(TextureEntry.ReadEntry(reader));
+                    int entryType = data.ReadByte();
+                    if (entryType == 0xAD || entryType == 0xAA)
+                        pkg.TexturesEntries.Add(TextureEntry.ReadEntry(data));
                 }
             }
-            #endregion
-            return PKGFile;
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(chunk);
+            }
+
+            return pkg;
         }
 
         private PKGManifest ParseManifest(string manifestpath)
         {
-            PKGManifest pkgmanifest = new PKGManifest();
-            pkgmanifest.AtlasEntries = new List<AtlasEntry>();
-            BinaryReader reader = new(File.OpenRead(manifestpath));
+            using BinaryReader reader = new(File.OpenRead(manifestpath));
 
-            #region Read Header
-            pkgmanifest.CompressionMethod = reader.ReadByte();
-            reader.ReadBytes(2); // ignoring 2 Bytes
-            pkgmanifest.PackageVersion = reader.ReadByte();
-            #endregion
-
-            while (reader.BaseStream.Position != reader.BaseStream.Length)
+            PKGManifest manifest = new PKGManifest()
             {
-                int EntryType = reader.ReadByte();
-                if (EntryType == 0xDE)
-                {
-                    pkgmanifest.AtlasEntries.Add(AtlasEntry.GetEntry(reader));
-                };
+                AtlasEntries = new List<AtlasEntry>()
+            };
+
+            manifest.CompressionMethod = reader.ReadByte();
+            reader.ReadBytes(2);
+            manifest.PackageVersion = reader.ReadByte();
+
+            long length = reader.BaseStream.Length;
+            while (reader.BaseStream.Position != length)
+            {
+                int entryType = reader.ReadByte();
+                if (entryType == 0xDE)
+                    manifest.AtlasEntries.Add(AtlasEntry.GetEntry(reader));
             }
-            return pkgmanifest;
+
+            return manifest;
         }
     }
 }

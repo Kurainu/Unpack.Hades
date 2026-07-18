@@ -1,54 +1,51 @@
-﻿using System;
-using System.Collections.Generic;
+using System;
+using System.Buffers.Binary;
 using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Unpack.Hades
 {
     public static class Extensions
     {
-        public static int ReadInt32(this BinaryReader reader, ByteOrder ByteOrder)
+        public static int ReadInt32(this BinaryReader reader, ByteOrder byteOrder)
         {
-            byte[] BytesRead = reader.ReadBytes(4);
+            Span<byte> bytes = stackalloc byte[4];
+            Fill(reader, bytes);
 
-            if (ByteOrder == ByteOrder.BigEndian && BitConverter.IsLittleEndian)
-            {
-                return BitConverter.ToInt32(BytesRead.Reverse().ToArray());
-            }
-            else
-            {
-                return BitConverter.ToInt32(BytesRead);
-            }
-        }
-        public static int ReadSingle(this BinaryReader reader, ByteOrder ByteOrder)
-        {
-            byte[] BytesRead = reader.ReadBytes(4);
-
-            if (ByteOrder == ByteOrder.BigEndian && BitConverter.IsLittleEndian)
-            {
-                return BitConverter.ToInt32(BytesRead.Reverse().ToArray());
-            }
-            else
-            {
-                return BitConverter.ToInt32(BytesRead);
-            }
+            return byteOrder == ByteOrder.BigEndian
+                ? BinaryPrimitives.ReadInt32BigEndian(bytes)
+                : BinaryPrimitives.ReadInt32LittleEndian(bytes);
         }
 
-        public static byte[] ReadBytes(this BinaryReader reader, int Size,ByteOrder ByteOrder)
+        public static float ReadSingle(this BinaryReader reader, ByteOrder byteOrder)
         {
-            byte[] BytesRead = reader.ReadBytes(Size);
+            Span<byte> bytes = stackalloc byte[4];
+            Fill(reader, bytes);
 
-            if (ByteOrder == ByteOrder.BigEndian && BitConverter.IsLittleEndian)
-            {
-                return BytesRead.Reverse().ToArray();
-            }
-            else
-            {
-                return BytesRead;
-            }
+            return byteOrder == ByteOrder.BigEndian
+                ? BinaryPrimitives.ReadSingleBigEndian(bytes)
+                : BinaryPrimitives.ReadSingleLittleEndian(bytes);
         }
 
+        public static byte[] ReadBytes(this BinaryReader reader, int size, ByteOrder byteOrder)
+        {
+            byte[] bytes = reader.ReadBytes(size);
+
+            if (byteOrder == ByteOrder.BigEndian)
+                Array.Reverse(bytes);
+
+            return bytes;
+        }
+
+        private static void Fill(BinaryReader reader, Span<byte> buffer)
+        {
+            int offset = 0;
+            while (offset < buffer.Length)
+            {
+                int read = reader.Read(buffer[offset..]);
+                if (read == 0)
+                    throw new EndOfStreamException();
+                offset += read;
+            }
+        }
     }
 }

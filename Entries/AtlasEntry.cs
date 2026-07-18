@@ -20,7 +20,6 @@ namespace Unpack.Hades.Entries
 
         public static AtlasEntry GetEntry(BinaryReader reader)
         {
-            List<AtlasEntry> atlasEntries = new List<AtlasEntry>();
             AtlasEntry atlasEntry = new AtlasEntry();
 
             atlasEntry.Size = reader.ReadInt32(ByteOrder.BigEndian);
@@ -67,18 +66,10 @@ namespace Unpack.Hades.Entries
                     atlasEntry.SubAtlases.Add(subAtlas);
                 }
 
-                if (reader.ReadByte() == 221 || true)
-                {
-                    atlasEntry.isReference = true;
-                    atlasEntry.ReferenceTextureName = reader.ReadString();
-                    atlasEntry.Name = atlasEntry.ReferenceTextureName;
-                }
-                else
-                {
-                    //TODO
-                    throw new NotImplementedException();
-                }
-
+                reader.ReadByte();
+                atlasEntry.isReference = true;
+                atlasEntry.ReferenceTextureName = reader.ReadString();
+                atlasEntry.Name = atlasEntry.ReferenceTextureName;
             }
             return atlasEntry;
         }
